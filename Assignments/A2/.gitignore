@@ -1,0 +1,16 @@
+*/venv/
+*.pdf
+*.mp4
+*.ply
+*.avi
+*.mkv
+*.flv
+*.mov
+*.wmv
+*.mp3
+*.wav
+*.flac
+*.aac
+*.ogg
+*Dataset*
+*__pycache__/
