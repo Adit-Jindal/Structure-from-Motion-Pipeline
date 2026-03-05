@@ -22,9 +22,10 @@ def draw_epilines(img1, img2, pts1, pts2, E, K):
     for r, pt in zip(lines[:10], pts2[:10]):
         a,b,c = r
         x0,y0 = 0, int(-c/b)
-        x1,y1 = img2.shape[1], int(-(c+a*x1)/b)
-        cv2.line(img2_copy, (x0,y0), (x1,y1), (0,255,0), 1)
-        cv2.circle(img2_copy, tuple(pt.astype(int)), 5, (0,0,255), -1)
+        x1 = img2.shape[1]
+        y1 = int(-(c+a*x1)/b)
+        cv2.line(img2_copy, (x0,y0), (x1,y1), (0,255,0), 5)
+        cv2.circle(img2_copy, tuple(pt.astype(int)), 20, (0,0,255), -1)
 
     plt.imshow(cv2.cvtColor(img2_copy, cv2.COLOR_BGR2RGB))
     plt.title("Epipolar Lines")
