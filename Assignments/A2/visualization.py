@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
 
 def draw_matches(img1, kp1, img2, kp2, matches):
     matched_img = cv2.drawMatches(
@@ -29,4 +30,14 @@ def draw_epilines(img1, img2, pts1, pts2, E, K):
 
     plt.imshow(cv2.cvtColor(img2_copy, cv2.COLOR_BGR2RGB))
     plt.title("Epipolar Lines")
+    plt.show()
+
+def plot_point_cloud(points):
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection='3d')
+
+    xs = points[:,0]
+    ys = points[:,1]
+    zs = points[:,2]
+    ax.scatter(xs,ys,zs,s=3)
     plt.show()
