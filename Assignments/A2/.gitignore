@@ -17,4 +17,4 @@
 *colamp/
 *images/
 *venv*
-*.database.db
+*database.db
