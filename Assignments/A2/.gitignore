@@ -14,3 +14,7 @@
 *.ogg
 *Dataset*
 *__pycache__/
+*colamp/
+*images/
+*venv*
+*.database.db

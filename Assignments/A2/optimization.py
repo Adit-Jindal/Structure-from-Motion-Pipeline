@@ -36,3 +36,16 @@ def mean_reprojection_error(points,P_list,pts_list):
             count += 1
 
     return total/count
+
+
+def colmap_mean_reprojection_error(reconstruction):
+    errors = []
+
+    for point3D in reconstruction.points3D.values():
+        if point3D.error > 0:
+            errors.append(point3D.error)
+
+    mean_error = np.mean(errors)
+    print(f"Mean Reprojection Error: {mean_error:.4f} pixels")
+
+    return mean_error

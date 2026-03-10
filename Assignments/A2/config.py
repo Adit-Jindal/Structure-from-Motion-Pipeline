@@ -1,6 +1,8 @@
 DATASET_PATH = "COL7680-A2-Dataset-3/Dataset/Split_A/split_a_barn.mp4"
-MAX_FRAMES = 5
-FRAME_SKIP = 100
+MAX_FRAMES = None
+FRAME_SKIP = 50
+IMG_DIR = "images"
+WORKSPACE_DIR = "colmap"
 
 FEATURE_TYPE = "ORB"
 

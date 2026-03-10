@@ -12,12 +12,20 @@ def detect_and_compute(detector, image):
     keypoints, descriptors = detector.detectAndCompute(image, None)
     return keypoints, descriptors
 
-def match_descriptors(des1, des2, feature_type="ORB"):
+def match_descriptors(des1, des2, feature_type="SIFT", ratio=0.75):
+    if des1 is None or des2 is None:
+        return []
     if feature_type == "ORB":
         matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
-    else:
-        matcher = cv2.BFMatcher(cv2.NORM_L2, crossCheck=True)
+        matches = matcher.match(des1, des2)
+        return sorted(matches, key=lambda x: x.distance)
+    elif feature_type == "SIFT":
+        matcher = cv2.BFMatcher(cv2.NORM_L2)
+        knn_matches = matcher.knnMatch(des1, des2, k=2)
+        
+    good_matches = []
+    for m, n in knn_matches:
+        if m.distance < ratio * n.distance:
+            good_matches.append(m)
 
-    matches = matcher.match(des1, des2)
-    matches = sorted(matches, key=lambda x: x.distance)
-    return matches
+    return good_matches
