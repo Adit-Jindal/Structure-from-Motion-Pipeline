@@ -1,6 +1,6 @@
 DATASET_PATH = "COL7680-A2-Dataset-3/Dataset/Split_A/split_a_barn.mp4"
 MAX_FRAMES = None
-FRAME_SKIP = 20
+FRAME_SKIP = 30
 IMG_DIR = "images"
 WORKSPACE_DIR = "colmap"
 MAX_DESCRIPTORS = 5

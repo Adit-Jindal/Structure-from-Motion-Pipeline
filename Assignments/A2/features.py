@@ -5,7 +5,10 @@ def create_feature_extractor(feature_type="ORB"):
     if feature_type == "ORB":
         return cv2.ORB_create(5000)
     elif feature_type == "SIFT":
-        return cv2.SIFT_create()
+        return cv2.SIFT_create(
+            nfeatures = 8000,
+            contrastThreshold = 0.01,
+        )
     else:
         raise ValueError("Unsupported feature type")
 

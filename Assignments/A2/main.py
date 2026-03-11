@@ -21,9 +21,9 @@ def main():
     args = parser.parse_args()
 
 
-    # frames = load_frames_from_video(DATASET_PATH, FRAME_SKIP, MAX_FRAMES, IMG_DIR)
-    image_files = sorted([os.path.join(IMG_DIR, f) for f in os.listdir(IMG_DIR) if f.endswith(('.png', '.jpg', '.jpeg'))])
-    frames = [cv2.imread(f) for f in image_files]
+    frames = load_frames_from_video(DATASET_PATH, FRAME_SKIP, MAX_FRAMES, IMG_DIR)
+    # image_files = sorted([os.path.join(IMG_DIR, f) for f in os.listdir(IMG_DIR) if f.endswith(('.png', '.jpg', '.jpeg'))])
+    # frames = [cv2.imread(f) for f in image_files]
 
     if (args.task5):
         workspace_dir = WORKSPACE_DIR
@@ -67,23 +67,19 @@ def main():
 
 
 
-
-    ### Task1
     img1 = frames[0]
     img2 = frames[1]
 
     H, W = img1.shape[:2]
     K = initialize_intrinsics(W, H)
 
+
+
+    # Task 1
     detector = create_feature_extractor(FEATURE_TYPE)
 
     kp1, des1 = detect_and_compute(detector, img1)
     kp2, des2 = detect_and_compute(detector, img2)
-
-    # kp1, des1 = filter_keypoints(kp1, des1, img1.shape)
-    # kp2, des2 = filter_keypoints(kp2, des2, img2.shape)
-
-    print(f"Image 1: {len(kp1)} keypoints after filtering, and length of descriptors: {len(des1)}")
 
     matches = match_descriptors(des1, des2, FEATURE_TYPE)
 
@@ -113,10 +109,10 @@ def main():
     matches_in = [m for i, m in enumerate(matches) if inliers[i]]
 
     poses = decompose_essential(E2) # continuing with E2 only since it is more robust
+    P1 = projection_matrix(K, np.eye(3), np.zeros(3))
     best_pose = None
     best_count = 0
 
-    P1 = projection_matrix(K, np.eye(3), np.zeros(3))
     for R,t in poses:
         P2 = projection_matrix(K, R, t)
         points = triangulate_points(P1, P2, pts1_in, pts2_in)
@@ -156,7 +152,7 @@ def main():
     sfm_map.add_camera(1, R_best, t_best)
     R_prev, t_prev = R_best, t_best
     count_neg_depth = 0
-    
+
     matched_descriptors = np.array([des1[m.queryIdx] for m in matches_in])
     
     for X, des in zip(refined_points, matched_descriptors):
@@ -165,7 +161,7 @@ def main():
     for frame_id in range(2, len(frames)):
         img = frames[frame_id]
         kp, des = detect_and_compute(detector, img)
-        kp, des = filter_keypoints(kp, des, img.shape)
+        # kp, des = filter_keypoints(kp, des, img.shape)
         map_des = sfm_map.get_descriptors()
         matches_map = match_descriptors(map_des, des, FEATURE_TYPE)
         pts3D = []
@@ -200,7 +196,7 @@ def main():
         
         prev_img = frames[frame_id-1]
         prev_kp, prev_des = detect_and_compute(detector, prev_img)
-        prev_kp, prev_des = filter_keypoints(prev_kp, prev_des, prev_img.shape)
+        # prev_kp, prev_des = filter_keypoints(prev_kp, prev_des, prev_img.shape)
         matches_new = match_descriptors(prev_des, des, FEATURE_TYPE)
         pts_prev = keypoints_to_array(prev_kp, matches_new, True)
         pts_curr = keypoints_to_array(kp, matches_new, False)
