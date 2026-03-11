@@ -21,7 +21,9 @@ def main():
     args = parser.parse_args()
 
 
-    frames = load_frames_from_video(DATASET_PATH, FRAME_SKIP, MAX_FRAMES, IMG_DIR)
+    # frames = load_frames_from_video(DATASET_PATH, FRAME_SKIP, MAX_FRAMES, IMG_DIR)
+    image_files = sorted([os.path.join(IMG_DIR, f) for f in os.listdir(IMG_DIR) if f.endswith(('.png', '.jpg', '.jpeg'))])
+    frames = [cv2.imread(f) for f in image_files]
 
     if (args.task5):
         workspace_dir = WORKSPACE_DIR
@@ -77,6 +79,11 @@ def main():
 
     kp1, des1 = detect_and_compute(detector, img1)
     kp2, des2 = detect_and_compute(detector, img2)
+
+    # kp1, des1 = filter_keypoints(kp1, des1, img1.shape)
+    # kp2, des2 = filter_keypoints(kp2, des2, img2.shape)
+
+    print(f"Image 1: {len(kp1)} keypoints after filtering, and length of descriptors: {len(des1)}")
 
     matches = match_descriptors(des1, des2, FEATURE_TYPE)
 
@@ -148,6 +155,7 @@ def main():
     sfm_map.add_camera(0, np.eye(3), np.zeros(3))
     sfm_map.add_camera(1, R_best, t_best)
     R_prev, t_prev = R_best, t_best
+    count_neg_depth = 0
     
     matched_descriptors = np.array([des1[m.queryIdx] for m in matches_in])
     
@@ -157,12 +165,17 @@ def main():
     for frame_id in range(2, len(frames)):
         img = frames[frame_id]
         kp, des = detect_and_compute(detector, img)
+        kp, des = filter_keypoints(kp, des, img.shape)
         map_des = sfm_map.get_descriptors()
         matches_map = match_descriptors(map_des, des, FEATURE_TYPE)
         pts3D = []
         pts2D = []
         for m in matches_map:
             map_pt = sfm_map.points[m.queryIdx]
+            map_pt.descriptors.append(des[m.trainIdx])
+            if len(map_pt.descriptors) > MAX_DESCRIPTORS:
+                map_pt.descriptors.pop(0)
+            map_pt.rep_descriptor = np.mean(map_pt.descriptors, axis=0)
             pts3D.append(map_pt.position[:3]/map_pt.position[3])
             pts2D.append(kp[m.trainIdx].pt)
         pts3D = np.array(pts3D, dtype=np.float32)
@@ -187,6 +200,7 @@ def main():
         
         prev_img = frames[frame_id-1]
         prev_kp, prev_des = detect_and_compute(detector, prev_img)
+        # prev_kp, prev_des = filter_keypoints(prev_kp, prev_des, prev_img.shape)
         matches_new = match_descriptors(prev_des, des, FEATURE_TYPE)
         pts_prev = keypoints_to_array(prev_kp, matches_new, True)
         pts_curr = keypoints_to_array(kp, matches_new, False)
@@ -195,8 +209,14 @@ def main():
         P_prev = projection_matrix(K, R_prev, t_prev)
         P_curr = projection_matrix(K, R, t)
         new_points = triangulate_points(P_prev, P_curr, pts_prev, pts_curr)
+        
+        C_curr = -R.T @ t
+        
         for X, m in zip(new_points, matches_new):
             if X[2] <= 0:
+                count_neg_depth += 1
+                continue
+            if np.linalg.norm(X[:3] - C_curr) > 50:
                 continue
             desc = des[m.trainIdx]
             sfm_map.add_point(X, desc)
@@ -206,6 +226,7 @@ def main():
         print(f"Frame {frame_id}: Camera pose added with {len(matches_new)} matches, {len(new_points)} new points")
 
     print(f"Total map points: {len(sfm_map.points)}\nTotal camera poses: {len(sfm_map.camera_poses)}")
+    print(f"Total negative depth points: {count_neg_depth}")
     points = np.array([p.position for p in sfm_map.points])
     plot_point_cloud(points)
 

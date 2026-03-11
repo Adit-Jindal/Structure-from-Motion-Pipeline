@@ -5,7 +5,7 @@ from mpl_toolkits.mplot3d import Axes3D
 
 def draw_matches(img1, kp1, img2, kp2, matches):
     matched_img = cv2.drawMatches(
-        img1, kp1, img2, kp2, matches[:50], None,
+        img1, kp1, img2, kp2, matches[:], None,
         flags=cv2.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS
     )
     plt.imshow(cv2.cvtColor(matched_img, cv2.COLOR_BGR2RGB))

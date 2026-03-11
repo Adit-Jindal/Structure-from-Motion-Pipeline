@@ -32,6 +32,8 @@ class MapPoint:
     def __init__(self, position, descriptor):
         self.position = position
         self.descriptors = [descriptor]
+        self.rep_descriptor = descriptor
+        self.observations = 1
 
 class Map:
     def __init__(self):

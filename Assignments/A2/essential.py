@@ -16,12 +16,14 @@ def estimate_E_all(pts1, pts2, K):
     return enforce_rank2(E)
 
 def estimate_E_ransac(pts1, pts2, K, threshold, prob):
+    print("Estimating Essential Matrix with RANSAC...")
     E, mask = cv2.findEssentialMat(
         pts1, pts2, K,
         method=cv2.RANSAC,
         threshold=threshold,
         prob=prob
     )
+    print(f"RANSAC found {mask.sum()} inliers out of {len(mask)} matches")
     E = enforce_rank2(E)
     return E, mask
 
