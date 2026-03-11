@@ -200,7 +200,7 @@ def main():
         
         prev_img = frames[frame_id-1]
         prev_kp, prev_des = detect_and_compute(detector, prev_img)
-        # prev_kp, prev_des = filter_keypoints(prev_kp, prev_des, prev_img.shape)
+        prev_kp, prev_des = filter_keypoints(prev_kp, prev_des, prev_img.shape)
         matches_new = match_descriptors(prev_des, des, FEATURE_TYPE)
         pts_prev = keypoints_to_array(prev_kp, matches_new, True)
         pts_curr = keypoints_to_array(kp, matches_new, False)
@@ -222,7 +222,7 @@ def main():
             sfm_map.add_point(X, desc)
 
         R_prev, t_prev = R, t
-        
+        # draw_keypoints(img, kp)
         print(f"Frame {frame_id}: Camera pose added with {len(matches_new)} matches, {len(new_points)} new points")
 
     print(f"Total map points: {len(sfm_map.points)}\nTotal camera poses: {len(sfm_map.camera_poses)}")

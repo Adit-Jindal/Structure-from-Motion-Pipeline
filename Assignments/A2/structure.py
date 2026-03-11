@@ -1,4 +1,5 @@
 import numpy as np
+import cv2
 
 def projection_matrix(K, R, t):
     Rt = np.hstack((R, t.reshape(3,1)))
@@ -13,18 +14,18 @@ def triangulate_point(P1, P2, x1, x2):
 
     _,_,Vt = np.linalg.svd(A)
     X = Vt[-1]
-    X = X / X[3]
+    if abs(X[3]) > 1e-7:
+        X = X / X[3]
     return X
 
 def triangulate_points(P1, P2, pts1, pts2):
-    points3D = []
-
-    for p1, p2 in zip(pts1, pts2):
-        X = triangulate_point(P1, P2, p1, p2)
-        points3D.append(X)
-    return np.array(points3D)
-
-
+    # pts1 and pts2 are (N, 2)
+    pts1 = pts1.astype(float).T
+    pts2 = pts2.astype(float).T
+    
+    points4D = cv2.triangulatePoints(P1, P2, pts1, pts2)
+    points4D /= points4D[3]
+    return points4D.T
 
     
 
@@ -49,4 +50,3 @@ class Map:
 
     def get_descriptors(self):
         return np.array([p.descriptors[0] for p in self.points])
-

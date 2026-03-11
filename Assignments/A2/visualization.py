@@ -5,7 +5,7 @@ from mpl_toolkits.mplot3d import Axes3D
 
 def draw_matches(img1, kp1, img2, kp2, matches):
     matched_img = cv2.drawMatches(
-        img1, kp1, img2, kp2, matches[:], None,
+        img1, kp1, img2, kp2, matches[:50], None,
         flags=cv2.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS
     )
     plt.imshow(cv2.cvtColor(matched_img, cv2.COLOR_BGR2RGB))
@@ -30,6 +30,12 @@ def draw_epilines(img1, img2, pts1, pts2, E, K):
 
     plt.imshow(cv2.cvtColor(img2_copy, cv2.COLOR_BGR2RGB))
     plt.title("Epipolar Lines")
+    plt.show()
+
+def draw_keypoints(img, keypoints):
+    img_copy = cv2.drawKeypoints(img, keypoints, None, color=(0, 0, 255))
+    plt.imshow(cv2.cvtColor(img_copy, cv2.COLOR_BGR2RGB))
+    plt.title(f"Detected {len(keypoints)} Keypoints")
     plt.show()
 
 def plot_point_cloud(points):
