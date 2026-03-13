@@ -8,29 +8,36 @@ def frame_to_pt_n_pose(feature1, feature2, K):
     kp1, des1 = feature1
     kp2, des2 = feature2
     matches = match_features(des1, des2)
-    R, t, pts1_in, pts2_in = compute_pose(kp1, kp2, matches, K)
-    points3D = list(triangulate_points(pts1_in, pts2_in, K, R, t))
+    R, t, pts1, pts2 = compute_pose(kp1, kp2, matches, K)
+    points3D = list(triangulate_points(pts1, pts2, K, R, t))
     return R, t, points3D, matches
 
 def img_reg(kp, des, sfm_map, K):
-    map_des = np.array(sfm_map.descriptors_order)
-    matches_map = match_features(map_des, des, ratio_thresh=0.8)
+    if len(sfm_map.plot_points) == 0:
+        return None, None, None, None
+        
+    map_des = np.array([pt.descriptors[-1] for pt in sfm_map.plot_points])
+    matches_map = match_features(des, map_des, ratio_thresh=0.8)
+    
+    if len(matches_map) < 6:
+        return None, None, None, None
+        
     pts3D = []
     pts2D = []
     for m in matches_map:
-        map_pt = sfm_map.points_order[m.queryIdx]
-        pts3D.append(map_pt)
-        pts2D.append(kp[m.trainIdx].pt)
+        pts2D.append(kp[m.queryIdx].pt)
+        pts3D.append(sfm_map.plot_points[m.trainIdx].position)
 
     pts3D = np.array(pts3D)
     pts2D = np.array(pts2D)
 
     success, rvec, tvec, inliers = cv2.solvePnPRansac(pts3D, pts2D, K, None)
     if not success:
-        return None, None, None
+        return None, None, None, None
+        
     R, _ = cv2.Rodrigues(rvec)
     t = tvec.flatten()
-    return R, t, inliers
+    return R, t, inliers, matches_map
 
 def triangulate_new_points(kp_prev, kp_curr, matches, R_curr, t_curr, K):
     pts1 = np.float32([kp_prev[m.queryIdx].pt for m in matches])

@@ -60,3 +60,62 @@ def plot_point_cloud(point_clouds):
         zs = points[:,2]
         ax.scatter(xs,ys,zs,s=3, c=colors[i % len(colors)])
     plt.show()
+
+def plot_traj(map_points, camera_poses):
+    pts3d = np.array([mp.position for mp in map_points])
+
+    # IQR-based outlier removal — more robust than σ-based when there are
+    # near-parallel-ray triangulation failures that inflate the standard deviation.
+    q1 = np.percentile(pts3d, 25, axis=0)
+    q3 = np.percentile(pts3d, 75, axis=0)
+    iqr = q3 - q1
+    lo  = q1 - 1.5 * iqr
+    hi  = q3 + 1.5 * iqr
+    mask  = np.all((pts3d >= lo) & (pts3d <= hi), axis=1)
+    pts_c = pts3d[mask]
+
+    # Collect camera centres in registration order
+    frames  = sorted(camera_poses.keys())
+    centres = np.array([-(R.T @ t).flatten() for R, t in (camera_poses[fi] for fi in frames)])   # C = -R^T t, shape (N, 3)
+
+    fig = plt.figure(figsize=(12, 9))
+    ax  = fig.add_subplot(111, projection="3d")
+    ax.scatter(pts_c[:, 0], pts_c[:, 1], pts_c[:, 2],
+               s=1, c="steelblue", alpha=0.4, label=f"{mask.sum()} pts")
+
+    # Draw trajectory as a connected coloured path so the arc is visible even
+    # when it is small relative to the point-cloud scale.
+    cmap = plt.cm.plasma
+    n    = len(frames)
+    for i in range(n - 1):
+        seg_color = cmap(i / max(n - 1, 1))
+        ax.plot([centres[i, 0], centres[i + 1, 0]],
+                [centres[i, 1], centres[i + 1, 1]],
+                [centres[i, 2], centres[i + 1, 2]],
+                color=seg_color, linewidth=1.5, alpha=0.9, zorder=4)
+    # Draw camera positions on top of the line
+    for i, C in enumerate(centres):
+        ax.scatter(*C, color=cmap(i / max(n - 1, 1)), s=30, zorder=5)
+
+    # Set equal axes using both the filtered point cloud *and* the camera
+    # centres so neither dominates the other.
+    combined = np.vstack([pts_c, centres])
+    set_equal_axes(ax, combined)
+
+    ax.set_xlabel("X"); ax.set_ylabel("Y"); ax.set_zlabel("Z")
+    ax.set_title(f"Trajectory — {len(frames)} cameras, {mask.sum()} pts")
+    plt.tight_layout()
+    plt.show()
+    # plt.savefig(save_path, dpi=150)
+    plt.close()
+    # print(f"Saved in {save_path}")
+
+def set_equal_axes(ax, pts):
+    mins = pts.min(axis=0)
+    maxs = pts.max(axis=0)
+    centre = (mins + maxs) / 2
+    half   = (maxs - mins).max() / 2 * 1.1   # 10 % padding
+
+    ax.set_xlim(centre[0] - half, centre[0] + half)
+    ax.set_ylim(centre[1] - half, centre[1] + half)
+    ax.set_zlim(centre[2] - half, centre[2] + half)

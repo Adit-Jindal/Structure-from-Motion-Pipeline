@@ -33,11 +33,12 @@ def compute_pose(kp1, kp2, matches, K):
 class MapPoint:
     def __init__(self, position):
         self.position = position
+        self.observations = []
         self.descriptors = []
 
 class Map:
     def __init__(self):
-        self.points_to_desc_list = {} 
+        self.plot_points = []
         self.camera_poses = {}
         self.descriptors_order = []
         self.points_order = []

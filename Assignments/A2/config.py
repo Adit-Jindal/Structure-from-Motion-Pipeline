@@ -5,6 +5,7 @@ IMG_DIR = "images"
 WORKSPACE_DIR = "colmap"
 MAX_DESCRIPTORS = 5
 OUTPUT_DIR = "output"
+FRAME_WINDOW = 5
 
 FEATURE_TYPE = "SIFT"
 

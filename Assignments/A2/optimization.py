@@ -1,4 +1,5 @@
 import numpy as np
+from structure import MapPoint
 
 def project_point(P, X):
     X_h = np.append(X, 1) if X.shape[0] == 3 else X
@@ -11,6 +12,8 @@ def mean_reprojection_error(points,P_list,pts_list):
     total = 0
     count = 0
     for X,p1,p2 in zip(points,pts_list[0],pts_list[1]):
+        if (isinstance(X, MapPoint)):
+            X = X.position
         Xh = X
         for P,p in zip(P_list,[p1,p2]):
             proj = project_point(P,Xh)
@@ -19,6 +22,21 @@ def mean_reprojection_error(points,P_list,pts_list):
 
     return total/count
 
+def compute_mean_reproj_error(map_points, camera_poses, K):
+    Ps = {}
+    for fidx, (R_, t_) in camera_poses.items():
+        Ps[fidx] = K @ np.hstack((R_, t_.reshape(3, 1)))
+
+    errors = []
+    for mp in map_points:
+        for (fidx, pt2d) in mp.observations:
+            if fidx not in Ps:
+                continue
+            P = Ps[fidx]
+            proj = project_point(P, mp.position)
+            errors.append(float(np.linalg.norm(proj - pt2d)))
+
+    return float(np.mean(errors)) if errors else float('nan')
 
 
 

@@ -1,5 +1,6 @@
 import cv2
 import argparse
+from collections import defaultdict
 from config import *
 from pipeline import *
 from utils import *
@@ -34,24 +35,24 @@ def main():
     H, W = img1.shape[:2]
     K = initialize_intrinsics(W, H)
 
+    ############################### Task 1
+    features = extract_features(frames[:2], FEATURE_TYPE)
+    kp1, des1 = features[0]
+    kp2, des2 = features[1]
 
+    matches = match_features(des1, des2)
 
-    # Task 1
-    if (args.task1 or args.task2):
-        features = extract_features(frames[:2], FEATURE_TYPE)
-        kp1, des1 = features[0]
-        kp2, des2 = features[1]
+    pts1 = keypoints_to_array(kp1, matches, True)
+    pts2 = keypoints_to_array(kp2, matches, False)
 
-        matches = match_features(des1, des2)
+    E2, mask = estimate_E_ransac(
+        pts1, pts2, K,
+        RANSAC_THRESH,
+        RANSAC_CONFIDENCE
+    )
 
-        pts1 = keypoints_to_array(kp1, matches, True)
-        pts2 = keypoints_to_array(kp2, matches, False)
+    mask = mask.ravel()==1
 
-        E2, mask = estimate_E_ransac(
-            pts1, pts2, K,
-            RANSAC_THRESH,
-            RANSAC_CONFIDENCE
-        )
 
     if (args.task1):
         E1 = estimate_E_all(pts1, pts2, K)
@@ -59,8 +60,7 @@ def main():
         draw_epilines(img1, img2, pts1, pts2, E1, K)
         draw_epilines(img1, img2, pts1[mask.ravel()==1], pts2[mask.ravel()==1], E2, K)
 
-
-    ### Task2
+    ############################### Task 2
     # Filter inliers for robust reconstruction
     if (args.task2):
         inliers = mask.ravel() == 1
@@ -107,94 +107,159 @@ def main():
 
 
 
-    ### Task 3
+    ############################### Task 3
     print("Extracting features...")
-    features = extract_features(frames, FEATURE_TYPE)
     sfm_map = Map()
+    frame_to_plot_kp :defaultdict = defaultdict(set)
+    frame_to_inliers_id : defaultdict = defaultdict(list)
+    frames_active = []
+
+    stats: dict = {'camera_count':[], 'point_count':[], 'reproj_err':[]}
+
+    # extract features
+    id_to_frame = extract_features(frames, FEATURE_TYPE)
     
     # initialise sfm_map with first two frames
     print("Initializing map with first two frames...")
-    R, t, pts3D, matches = frame_to_pt_n_pose(features[0], features[1], K)
+    kp1, des1 = id_to_frame[0]
+    kp2, des2 = id_to_frame[1]
+    matches = match_features(des1, des2)
+    R, t, pts1, pts2 = compute_pose(kp1, kp2, matches, K)
+    pts3D = triangulate_points(pts1, pts2, K, R, t)
+
+    frame_to_inliers_id[0] = [m.queryIdx for m, keep in zip(matches, mask) if keep]
+    frame_to_inliers_id[1] = [m.trainIdx for m, keep in zip(matches, mask) if keep]
     
     sfm_map.camera_poses[0] = (np.eye(3), np.zeros(3))
     sfm_map.camera_poses[1] = (R, t)
 
-    _, des1 = features[0]
     for i, m in enumerate(matches):
-        desc = des1[m.queryIdx]
-        sfm_map.points_to_desc_list.get(tuple(pts3D[i]), []).append(desc)
-        sfm_map.descriptors_order.append(desc)
-        sfm_map.points_order.append(pts3D[i])
-
-    for i, d in enumerate(sfm_map.descriptors_order):
-        if isinstance(d, (list, tuple)):
-            print(i, np.shape(d))
-
-    # incremental mapping
-    kp_prev, des_prev = features[1]
-
-    print("Starting incremental mapping...")
-    for i, (kp, des) in enumerate(features[2:]):
-        print(f"Processing frame {i+2}/{len(features)}")
-        R, t, inliers = img_reg(kp, des, sfm_map, K)
-        if R is None:
-            print(f"PnP failed for frame {i+2}, skipping...")
+        if not mask[i]:
             continue
-        sfm_map.camera_poses[len(sfm_map.camera_poses)] = (R, t)
-        matches = match_features(des_prev, des)
-        new_pts = triangulate_new_points(kp_prev, kp, matches, R, t, K)
-
-        for i, x in enumerate(new_pts):
-            desc = des[matches[i].trainIdx]
-            sfm_map.points_order.append(x)
-            sfm_map.descriptors_order.append(desc)
-            sfm_map.points_to_desc_list[tuple(x)] = [desc]
+        mp = MapPoint(pts3D[i])
+        mp.observations.append((0, kp1[m.queryIdx].pt))
+        mp.observations.append((1, kp2[m.trainIdx].pt))
+        mp.descriptors.append(des1[m.queryIdx])
+        mp.descriptors.append(des2[m.trainIdx])
+        sfm_map.plot_points.append(mp)
         
-        kp_prev, des_prev = kp, des
-        print(f"Added {len(new_pts)} new points")
+    # save plotted points ker frame
+    for i in frame_to_inliers_id[0]:
+        frame_to_plot_kp[0].add(int(i))
+    for i in frame_to_inliers_id[1]:
+        frame_to_plot_kp[1].add(int(i))
 
-    # 2d-3d lookup
-    print("Building lookup table...")
-    lookup_table = build_lookup_table(sfm_map)
-    print(f"Lookup table has {len(lookup_table['points3D'])} 3D points with descriptors")
+    frames_active = [0,1]
 
-    # while plotting, ignore the points that lie absurdly away from the mean
-    if len(lookup_table['points3D']) > 0:
-        points = lookup_table['points3D']
-        mean = np.mean(points, axis=0)
-        std = np.std(points, axis=0)
-        lookup_table['points3D'] = points[np.all(np.abs(points - mean) < 3 * std, axis=1)]
+    stats['camera_count'].append(2)
+    stats['point_count'].append(len(sfm_map.plot_points))
+    P1 = K @ np.hstack((np.eye(3), np.zeros(3).reshape(3,1)))
+    P2 = K @ np.hstack((R, t.reshape(3,1)))
+    stats['reproj_err'].append(compute_mean_reproj_error(sfm_map.plot_points, sfm_map.camera_poses, K))
 
-    import open3d as o3d
 
-    pcd = o3d.geometry.PointCloud()
-    pcd.points = o3d.utility.Vector3dVector(lookup_table['points3D'])
+    
+    # incremental mapping
+    print("Starting incremental mapping...")
+    for i in range(2, len(id_to_frame)):
+        kp, des = id_to_frame[i]
+        print(f"Processing frame {i+1}/{len(id_to_frame)}")
+        R, t, inliers, matches_map = img_reg(kp, des, sfm_map, K)
+        if R is None or inliers is None:
+            print(f"PnP failed for frame {i+1}, skipping...")
+            continue
+        frames_active.append(i)
+        sfm_map.camera_poses[i] = (R, t)
+        
+        matched_kp = set()
+        for inlier_idx in inliers.flatten():
+            match = matches_map[inlier_idx]
+            matched_kp.add(match.queryIdx)
+            map_pt = sfm_map.plot_points[match.trainIdx]
+            map_pt.observations.append((i, kp[match.queryIdx].pt))
+            map_pt.descriptors.append(des[match.queryIdx])
+            
+        frame_to_plot_kp[i] = matched_kp
 
-    colors = plt.get_cmap("jet")(lookup_table['points3D'][:, 2] / np.max(lookup_table['points3D'][:, 2]))
-    pcd.colors = o3d.utility.Vector3dVector(colors[:, :3])
+        P = K @ np.hstack((R, t.reshape(3,1)))
+        window = frames_active[-FRAME_WINDOW-1 : -1]
+        for prev_frame_id in window:
+            kp_prev, des_prev = id_to_frame[prev_frame_id]
+            R_prev, t_prev = sfm_map.camera_poses[prev_frame_id]
+            P_prev = K @ np.hstack((R_prev, t_prev.reshape(3,1)))
+            new_pt_id = [x for x in range(len(kp)) if x not in frame_to_plot_kp[i]]
+            new_pt_id_prev = [x for x in range(len(kp_prev)) if x not in frame_to_plot_kp[prev_frame_id]]
+            if not new_pt_id or not new_pt_id_prev:
+                continue
+                
+            new_des = des[new_pt_id]
+            new_des_prev = des_prev[new_pt_id_prev]
+            new_match = match_features(new_des, new_des_prev)
+            
+            if not new_match:
+                continue
 
-    pcd = pcd.remove_statistical_outlier(nb_neighbors=20, std_ratio=2.0)[0]
-    # o3d.visualization.draw_geometries([pcd])
-    plot_point_cloud([lookup_table['points3D']])
+            new_pts_2d = np.float32([kp[new_pt_id[m.queryIdx]].pt for m in new_match])
+            new_pts_2d_prev = np.float32([kp_prev[new_pt_id_prev[m.trainIdx]].pt for m in new_match])
 
-    camera_positions = []
-    for R, t in sfm_map.camera_poses.values():
-        cam_center = -R.T @ t
-        cam_center = cam_center.reshape(3,)
-        print(cam_center.shape)
-        camera_positions.append(cam_center)
-    camera_positions = np.array(camera_positions)
-    if len(camera_positions) > 0:
-        points = camera_positions
-        mean = np.mean(points, axis=0)
-        std = np.std(points, axis=0)
-        camera_positions = points[np.all(np.abs(points - mean) < 1 * std, axis=1)]
-    traj = o3d.geometry.PointCloud()
-    traj.points = o3d.utility.Vector3dVector(camera_positions)
-    traj.paint_uniform_color([1, 0, 0])
-    print(f"The number of points in the camera trajectory is {len(traj.points)}")
-    o3d.visualization.draw_geometries([traj])
-    plot_camera_trajectory(camera_positions)
+            pts4D = cv2.triangulatePoints(P_prev, P, new_pts_2d_prev.T, new_pts_2d.T)
+            pts4D /= pts4D[3]
+            new_pts_3d = pts4D[:3].T
+
+            for X, pt_new, pt_prev, m in zip(new_pts_3d, new_pts_2d, new_pts_2d_prev, new_match):
+                # Positive depth check in both cameras
+                Z_new  = float((R @ X + t.flatten())[2])
+                Z_prev = float((R_prev @ X + t_prev.flatten())[2])
+                if Z_new <= 0 or Z_prev <= 0:
+                    continue
+
+                new_kp_id = new_pt_id[m.queryIdx]
+                new_kp_id_prev = new_pt_id_prev[m.trainIdx]
+                pt = MapPoint(X)
+                pt.observations.append((i, kp[new_kp_id].pt))
+                pt.observations.append((prev_frame_id, kp_prev[new_kp_id_prev].pt))
+                pt.descriptors.append(des[new_kp_id])
+                pt.descriptors.append(des_prev[new_kp_id_prev])
+                sfm_map.plot_points.append(pt)
+
+                frame_to_plot_kp[i].add(new_kp_id)
+                frame_to_plot_kp[prev_frame_id].add(new_kp_id_prev)
+
+        stats['camera_count'].append(len(sfm_map.camera_poses))
+        stats['point_count'].append(len(sfm_map.plot_points))
+        stats['reproj_err'].append(compute_mean_reproj_error(sfm_map.plot_points, sfm_map.camera_poses, K))
+
+    plot_traj(sfm_map.plot_points, sfm_map.camera_poses)
+    # import open3d as o3d
+
+    # pcd = o3d.geometry.PointCloud()
+    # pcd.points = o3d.utility.Vector3dVector(lookup_table['points3D'])
+
+    # colors = plt.get_cmap("jet")(lookup_table['points3D'][:, 2] / np.max(lookup_table['points3D'][:, 2]))
+    # pcd.colors = o3d.utility.Vector3dVector(colors[:, :3])
+
+    # pcd = pcd.remove_statistical_outlier(nb_neighbors=20, std_ratio=2.0)[0]
+    # # o3d.visualization.draw_geometries([pcd])
+    # plot_point_cloud([lookup_table['points3D']])
+
+    # camera_positions = []
+    # for R, t in sfm_map.camera_poses.values():
+    #     cam_center = -R.T @ t
+    #     cam_center = cam_center.reshape(3,)
+    #     print(cam_center.shape)
+    #     camera_positions.append(cam_center)
+    # camera_positions = np.array(camera_positions)
+    # if len(camera_positions) > 0:
+    #     points = camera_positions
+    #     mean = np.mean(points, axis=0)
+    #     std = np.std(points, axis=0)
+    #     camera_positions = points[np.all(np.abs(points - mean) < 1 * std, axis=1)]
+    # traj = o3d.geometry.PointCloud()
+    # traj.points = o3d.utility.Vector3dVector(camera_positions)
+    # traj.paint_uniform_color([1, 0, 0])
+    # print(f"The number of points in the camera trajectory is {len(traj.points)}")
+    # o3d.visualization.draw_geometries([traj])
+    # plot_camera_trajectory(camera_positions)
 
 
 
