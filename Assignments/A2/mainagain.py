@@ -1,5 +1,6 @@
 import cv2
 import argparse
+import os
 from collections import defaultdict
 from config import *
 from pipeline import *
@@ -10,6 +11,7 @@ from visualization import *
 from features import *
 from structure import *
 from optimization import *
+from run_colmap import *
 
 def main():
     parser = argparse.ArgumentParser(description="Structure from Motion Pipeline")
@@ -20,6 +22,9 @@ def main():
     parser.add_argument('--task5', action='store_true', help='Task 5: Pre-existing SfM Pipeline')
     parser.add_argument('--task6', action='store_true', help='Task 6: Camera Localization')
     args = parser.parse_args()
+
+    if not os.path.exists(OUTPUT_DIR):
+        os.makedirs(OUTPUT_DIR)
 
 
     # Getting frames from video
@@ -56,9 +61,9 @@ def main():
 
     if (args.task1):
         E1 = estimate_E_all(pts1, pts2, K)
-        draw_matches(img1, kp1, img2, kp2, matches)
-        draw_epilines(img1, img2, pts1, pts2, E1, K)
-        draw_epilines(img1, img2, pts1[mask.ravel()==1], pts2[mask.ravel()==1], E2, K)
+        draw_matches(img1, kp1, img2, kp2, matches, save_path=os.path.join(OUTPUT_DIR, "task1_matches.png"))
+        draw_epilines(img1, img2, pts1, pts2, E1, K, save_path=os.path.join(OUTPUT_DIR, "task1_epilines_all.png"))
+        draw_epilines(img1, img2, pts1[mask.ravel()==1], pts2[mask.ravel()==1], E2, K, save_path=os.path.join(OUTPUT_DIR, "task1_epilines_inliers.png"))
 
     ############################### Task 2
     # Filter inliers for robust reconstruction
@@ -100,7 +105,15 @@ def main():
         print(f"Mean displacement: {np.mean(diff):.6f}")
         print(f"Max displacement: {np.max(diff):.6f}")
 
-        plot_point_cloud([best_points, refined_points])
+        plot_point_cloud([best_points, refined_points], save_path=os.path.join(OUTPUT_DIR, "task2_point_cloud.png"))
+
+        np.savetxt(os.path.join(OUTPUT_DIR, "task2_best_points.txt"), best_points)
+        np.savetxt(os.path.join(OUTPUT_DIR, "task2_refined_points.txt"), refined_points)
+        with open(os.path.join(OUTPUT_DIR, "task2_report.txt"), "w") as f:
+            f.write(f"Average reprojection error (before refinement): {error_linear:.6f} px\n")
+            f.write(f"Average reprojection error (after refinement): {error_refined:.6f} px\n")
+            f.write(f"Mean displacement: {np.mean(diff):.6f}\n")
+            f.write(f"Max displacement: {np.max(diff):.6f}\n")
 
 
 
@@ -213,6 +226,10 @@ def main():
                 if Z_new <= 0 or Z_prev <= 0:
                     continue
 
+                # Reject extreme outliers from near-parallel rays to avoid exploding scale
+                if Z_new > 150 or Z_prev > 150 or np.linalg.norm(X) > 200:
+                    continue
+
                 new_kp_id = new_pt_id[m.queryIdx]
                 new_kp_id_prev = new_pt_id_prev[m.trainIdx]
                 pt = MapPoint(X)
@@ -229,39 +246,135 @@ def main():
         stats['point_count'].append(len(sfm_map.plot_points))
         stats['reproj_err'].append(compute_mean_reproj_error(sfm_map.plot_points, sfm_map.camera_poses, K))
 
-    plot_traj(sfm_map.plot_points, sfm_map.camera_poses)
-    # import open3d as o3d
+    # Memoize custom SfM output for comparison in Task 5
+    custom_points = np.array([p.position for p in sfm_map.plot_points])
+    custom_camera_centers = np.array([-(R.T @ t).flatten() for R, t in sfm_map.camera_poses.values()])
+    custom_reproj_error = stats['reproj_err'][-1] if stats['reproj_err'] else float('nan')
 
-    # pcd = o3d.geometry.PointCloud()
-    # pcd.points = o3d.utility.Vector3dVector(lookup_table['points3D'])
+    if args.task3:
+        plot_traj(sfm_map.plot_points, sfm_map.camera_poses, save_path=os.path.join(OUTPUT_DIR, "task3_trajectory.png"))
+        np.savetxt(os.path.join(OUTPUT_DIR, "task3_custom_points.txt"), custom_points)
+        np.savetxt(os.path.join(OUTPUT_DIR, "task3_custom_camera_centers.txt"), custom_camera_centers)
+        with open(os.path.join(OUTPUT_DIR, "task3_report.txt"), "w") as f:
+            f.write(f"Task 3 Reprojection Error: {custom_reproj_error:.4f}\n")
+            f.write(f"Total Map Points: {len(custom_points)}\n")
+            f.write(f"Total Camera Poses: {len(custom_camera_centers)}\n")
 
-    # colors = plt.get_cmap("jet")(lookup_table['points3D'][:, 2] / np.max(lookup_table['points3D'][:, 2]))
-    # pcd.colors = o3d.utility.Vector3dVector(colors[:, :3])
+    ############# Task 5
+    if (args.task5):
+        workspace_dir = WORKSPACE_DIR
+        reconstruction, database_path = run_sfm_pipeline(
+            DATASET_PATH, IMG_DIR, workspace_dir,
+            frame_skip=FRAME_SKIP, max_frames=MAX_FRAMES
+        )
+        lookup_table = build_2d_3d_lookup(reconstruction, database_path)
+        print(f"Lookup table has {len(lookup_table['xyz'])} 3D points with descriptors")
 
-    # pcd = pcd.remove_statistical_outlier(nb_neighbors=20, std_ratio=2.0)[0]
-    # # o3d.visualization.draw_geometries([pcd])
-    # plot_point_cloud([lookup_table['points3D']])
+        import open3d as o3d
 
-    # camera_positions = []
-    # for R, t in sfm_map.camera_poses.values():
-    #     cam_center = -R.T @ t
-    #     cam_center = cam_center.reshape(3,)
-    #     print(cam_center.shape)
-    #     camera_positions.append(cam_center)
-    # camera_positions = np.array(camera_positions)
-    # if len(camera_positions) > 0:
-    #     points = camera_positions
-    #     mean = np.mean(points, axis=0)
-    #     std = np.std(points, axis=0)
-    #     camera_positions = points[np.all(np.abs(points - mean) < 1 * std, axis=1)]
-    # traj = o3d.geometry.PointCloud()
-    # traj.points = o3d.utility.Vector3dVector(camera_positions)
-    # traj.paint_uniform_color([1, 0, 0])
-    # print(f"The number of points in the camera trajectory is {len(traj.points)}")
-    # o3d.visualization.draw_geometries([traj])
-    # plot_camera_trajectory(camera_positions)
+        # Helper to filter out extreme outliers that break Open3D's scale and Chamfer distance
+        def filter_points_iqr(pts, m=2.5):
+            if len(pts) < 10: return pts
+            q1 = np.percentile(pts, 25, axis=0)
+            q3 = np.percentile(pts, 75, axis=0)
+            iqr = q3 - q1
+            mask = np.all((pts >= q1 - m * iqr) & (pts <= q3 + m * iqr), axis=1)
+            return pts[mask]
 
+        colmap_points = filter_points_iqr(lookup_table['xyz'])
+        custom_points = filter_points_iqr(custom_points)
 
+        pcd = o3d.geometry.PointCloud()
+        pcd.points = o3d.utility.Vector3dVector(colmap_points)
+        print(len(pcd.points))
+
+        camera_positions = []
+        for img in reconstruction.images.values():
+            R = img.cam_from_world().rotation.matrix()
+            t = img.cam_from_world().translation
+            cam_center = -R.T @ t
+            camera_positions.append(cam_center)
+        camera_positions = np.array(camera_positions)
+        
+        colmap_reproj_error = colmap_mean_reprojection_error(reconstruction)
+        
+        # ---------------------------------------------------------
+        # Comparison with Custom Pipeline (Tasks 1-4)
+        # ---------------------------------------------------------
+        print("\n" + "="*50)
+        print("TASK 5: COMPARISON (CUSTOM vs COLMAP)")
+        print("="*50)
+        
+        # (a) Pose Comparison
+        print("\n(a) Pose Comparison")
+        print(f"    Custom Pipeline Recovered Poses: {len(custom_camera_centers)}")
+        print(f"    COLMAP Recovered Poses:          {len(camera_positions)}")
+        if len(custom_camera_centers) > 0 and len(camera_positions) > 0:
+            cd_cameras = chamfer_distance(custom_camera_centers, camera_positions)
+            print(f"    Chamfer Distance (Poses):        {cd_cameras:.6f}")
+        
+        # (b) Reprojection Error
+        print("\n(b) Reprojection Error")
+        print(f"    Custom Mean Reproj Error: {custom_reproj_error:.4f} pixels")
+        
+        # (c) Reconstruction Quality
+        print("\n(c) Reconstruction Quality")
+        print(f"    Custom Sparse Map Density: {len(custom_points)} points")
+        print(f"    COLMAP Sparse Map Density: {len(colmap_points)} points")
+        if len(custom_points) > 0 and len(colmap_points) > 0:
+            cd_points = chamfer_distance(custom_points, colmap_points)
+            print(f"    Chamfer Distance (Points): {cd_points:.6f}")
+        print("="*50 + "\n")
+
+        with open(os.path.join(OUTPUT_DIR, "task5_comparison_report.txt"), "w") as f:
+            f.write("TASK 5: COMPARISON (CUSTOM vs COLMAP)\n")
+            f.write("\n(a) Pose Comparison\n")
+            f.write(f"    Custom Pipeline Recovered Poses: {len(custom_camera_centers)}\n")
+            f.write(f"    COLMAP Recovered Poses:          {len(camera_positions)}\n")
+            if len(custom_camera_centers) > 0 and len(camera_positions) > 0:
+                f.write(f"    Chamfer Distance (Poses):        {cd_cameras:.6f}\n")
+            f.write("\n(b) Reprojection Error\n")
+            f.write(f"    Custom Mean Reproj Error: {custom_reproj_error:.4f} pixels\n")
+            if colmap_reproj_error:
+                f.write(f"    COLMAP Mean Reproj Error: {colmap_reproj_error:.4f} pixels\n")
+            f.write("\n(c) Reconstruction Quality\n")
+            f.write(f"    Custom Sparse Map Density: {len(custom_points)} points\n")
+            f.write(f"    COLMAP Sparse Map Density: {len(colmap_points)} points\n")
+            if len(custom_points) > 0 and len(colmap_points) > 0:
+                f.write(f"    Chamfer Distance (Points): {cd_points:.6f}\n")
+
+        # Colorize by Z-coordinate for depth visualization
+        if len(colmap_points) > 0:
+            z_max = np.max(colmap_points[:, 2]) + 1e-6
+            colors = plt.get_cmap("jet")(colmap_points[:, 2] / z_max)
+            pcd.colors = o3d.utility.Vector3dVector(colors[:, :3])
+
+        pcd = pcd.voxel_down_sample(voxel_size=0.05)
+        pcd = pcd.remove_statistical_outlier(nb_neighbors=20, std_ratio=2.0)[0]
+
+        traj = o3d.geometry.PointCloud()
+        traj.points = o3d.utility.Vector3dVector(camera_positions)
+        traj.paint_uniform_color([1, 0, 0])   # red
+        print(f"The number of points in the camera trajectory is {len(traj.points)}")
+        
+        # Custom point cloud and trajectory
+        pcd_custom = o3d.geometry.PointCloud()
+        pcd_custom.points = o3d.utility.Vector3dVector(custom_points)
+        pcd_custom.paint_uniform_color([0, 1, 0]) # Green for Custom
+        pcd_custom = pcd_custom.voxel_down_sample(voxel_size=0.05)
+        pcd_custom = pcd_custom.remove_statistical_outlier(nb_neighbors=20, std_ratio=2.0)[0]
+        
+        traj_custom = o3d.geometry.PointCloud()
+        traj_custom.points = o3d.utility.Vector3dVector(custom_camera_centers)
+        traj_custom.paint_uniform_color([0, 0, 1]) # Blue for Custom
+        
+        print("Visualizing COLMAP (Red traj, Jet pts) and Custom (Blue traj, Green pts)...")
+        o3d.visualization.draw_geometries([pcd, traj, pcd_custom, traj_custom])
+        
+        o3d.io.write_point_cloud(os.path.join(OUTPUT_DIR, "task5_colmap_points.ply"), pcd)
+        o3d.io.write_point_cloud(os.path.join(OUTPUT_DIR, "task5_colmap_traj.ply"), traj)
+        o3d.io.write_point_cloud(os.path.join(OUTPUT_DIR, "task5_custom_points.ply"), pcd_custom)
+        o3d.io.write_point_cloud(os.path.join(OUTPUT_DIR, "task5_custom_traj.ply"), traj_custom)
 
     
 if __name__ == "__main__":

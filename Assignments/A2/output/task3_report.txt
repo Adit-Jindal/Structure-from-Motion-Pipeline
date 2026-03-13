@@ -1,0 +1,3 @@
+Task 3 Reprojection Error: 56.5966
+Total Map Points: 135770
+Total Camera Poses: 108

@@ -31,7 +31,10 @@ def img_reg(kp, des, sfm_map, K):
     pts3D = np.array(pts3D)
     pts2D = np.array(pts2D)
 
-    success, rvec, tvec, inliers = cv2.solvePnPRansac(pts3D, pts2D, K, None)
+    # Use EPnP to avoid Levenberg-Marquardt Dense Cholesky eigenfailures on degenerate configurations
+    success, rvec, tvec, inliers = cv2.solvePnPRansac(
+        pts3D, pts2D, K, None, reprojectionError=8.0, confidence=0.999, flags=cv2.SOLVEPNP_EPNP
+    )
     if not success:
         return None, None, None, None
         

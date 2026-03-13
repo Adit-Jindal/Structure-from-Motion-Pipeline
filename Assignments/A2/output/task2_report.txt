@@ -1,0 +1,4 @@
+Average reprojection error (before refinement): 0.217116 px
+Average reprojection error (after refinement): 0.217113 px
+Mean displacement: 0.000071
+Max displacement: 0.004496

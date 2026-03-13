@@ -3,16 +3,17 @@ import numpy as np
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
 
-def draw_matches(img1, kp1, img2, kp2, matches):
+def draw_matches(img1, kp1, img2, kp2, matches, save_path=None):
     matched_img = cv2.drawMatches(
         img1, kp1, img2, kp2, matches[:50], None,
         flags=cv2.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS
     )
     plt.imshow(cv2.cvtColor(matched_img, cv2.COLOR_BGR2RGB))
     plt.title("Top 50 Matches")
-    plt.show()
+    if save_path:
+        plt.savefig(save_path)
 
-def draw_epilines(img1, img2, pts1, pts2, E, K):
+def draw_epilines(img1, img2, pts1, pts2, E, K, save_path=None):
     lines = cv2.computeCorrespondEpilines(
         pts1.reshape(-1,1,2), 1, E
     )
@@ -30,15 +31,17 @@ def draw_epilines(img1, img2, pts1, pts2, E, K):
 
     plt.imshow(cv2.cvtColor(img2_copy, cv2.COLOR_BGR2RGB))
     plt.title("Epipolar Lines")
-    plt.show()
+    if save_path:
+        plt.savefig(save_path)
 
-def draw_keypoints(img, keypoints):
+def draw_keypoints(img, keypoints, save_path=None):
     img_copy = cv2.drawKeypoints(img, keypoints, None, color=(0, 0, 255))
     plt.imshow(cv2.cvtColor(img_copy, cv2.COLOR_BGR2RGB))
     plt.title(f"Detected {len(keypoints)} Keypoints")
-    plt.show()
+    if save_path:
+        plt.savefig(save_path)
 
-def plot_point_cloud(point_clouds):
+def plot_point_cloud(point_clouds, save_path=None):
     fig = plt.figure()
     ax = fig.add_subplot(111, projection='3d')
 
@@ -59,9 +62,10 @@ def plot_point_cloud(point_clouds):
         ys = points[:,1]
         zs = points[:,2]
         ax.scatter(xs,ys,zs,s=3, c=colors[i % len(colors)])
-    plt.show()
+    if save_path:
+        plt.savefig(save_path)
 
-def plot_traj(map_points, camera_poses):
+def plot_traj(map_points, camera_poses, save_path=None):
     pts3d = np.array([mp.position for mp in map_points])
 
     # IQR-based outlier removal — more robust than σ-based when there are
@@ -105,10 +109,9 @@ def plot_traj(map_points, camera_poses):
     ax.set_xlabel("X"); ax.set_ylabel("Y"); ax.set_zlabel("Z")
     ax.set_title(f"Trajectory — {len(frames)} cameras, {mask.sum()} pts")
     plt.tight_layout()
-    plt.show()
-    # plt.savefig(save_path, dpi=150)
+    if save_path:
+        plt.savefig(save_path, dpi=150)
     plt.close()
-    # print(f"Saved in {save_path}")
 
 def set_equal_axes(ax, pts):
     mins = pts.min(axis=0)
