@@ -106,6 +106,12 @@ def chamfer_distance(p1, p2):
     p1_norm = p1 - np.mean(p1, axis=0)
     p2_norm = p2 - np.mean(p2, axis=0)
     
+    # Normalize both clouds using the same scale
+    scale = max(np.max(np.linalg.norm(p1_norm, axis=1)), np.max(np.linalg.norm(p2_norm, axis=1)))
+    if scale > 0:
+        p1_norm /= scale
+        p2_norm /= scale
+
     tree1 = cKDTree(p1_norm)
     tree2 = cKDTree(p2_norm)
     

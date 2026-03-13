@@ -1,5 +1,8 @@
 import numpy as np
+import cv2
 from structure import MapPoint
+from scipy.optimize import least_squares
+from scipy.sparse import lil_matrix
 
 def project_point(P, X):
     X_h = np.append(X, 1) if X.shape[0] == 3 else X
@@ -102,3 +105,86 @@ def colmap_mean_reprojection_error(reconstruction):
     print(f"Mean Reprojection Error: {mean_error:.4f} pixels")
 
     return mean_error
+
+def bundle_adjustment(camera_poses, plot_points, K):
+    camera_indices = []
+    point_indices = []
+    points_2d = []
+    
+    fidx_to_cidx = {fidx: i for i, fidx in enumerate(camera_poses.keys())}
+    cidx_to_fidx = {i: fidx for i, fidx in enumerate(camera_poses.keys())}
+    
+    n_cameras = len(camera_poses)
+    n_points = len(plot_points)
+    
+    camera_params = np.zeros((n_cameras, 6))
+    for i, fidx in cidx_to_fidx.items():
+        R, t = camera_poses[fidx]
+        rvec, _ = cv2.Rodrigues(R)
+        camera_params[i, :3] = rvec.flatten()
+        camera_params[i, 3:6] = t.flatten()
+        
+    points_3d = np.zeros((n_points, 3))
+    for j, mp in enumerate(plot_points):
+        points_3d[j] = mp.position
+        for fidx, pt2d in mp.observations:
+            if fidx in fidx_to_cidx:
+                camera_indices.append(fidx_to_cidx[fidx])
+                point_indices.append(j)
+                points_2d.append(pt2d)
+                
+    camera_indices = np.array(camera_indices, dtype=int)
+    point_indices = np.array(point_indices, dtype=int)
+    points_2d = np.array(points_2d, dtype=float)
+    
+    x0 = np.hstack((camera_params.flatten(), points_3d.flatten()))
+    
+    m = camera_indices.size * 2
+    n = n_cameras * 6 + n_points * 3
+    A = lil_matrix((m, n), dtype=int)
+
+    i = np.arange(camera_indices.size)
+    for s in range(6):
+        A[2 * i, camera_indices * 6 + s] = 1
+        A[2 * i + 1, camera_indices * 6 + s] = 1
+
+    for s in range(3):
+        A[2 * i, n_cameras * 6 + point_indices * 3 + s] = 1
+        A[2 * i + 1, n_cameras * 6 + point_indices * 3 + s] = 1
+        
+    def fun(x, n_cameras, n_points, camera_indices, point_indices, points_2d, K):
+        camera_params = x[:n_cameras * 6].reshape((n_cameras, 6))
+        points_3d = x[n_cameras * 6:].reshape((n_points, 3))
+        
+        rvecs = camera_params[camera_indices, :3]
+        tvecs = camera_params[camera_indices, 3:6]
+        pts3d_obs = points_3d[point_indices]
+        
+        pts2d_proj = np.zeros_like(points_2d)
+        
+        for idx in range(n_cameras):
+            mask = camera_indices == idx
+            if not np.any(mask):
+                continue
+            proj, _ = cv2.projectPoints(pts3d_obs[mask], rvecs[idx], tvecs[idx], K, None)
+            pts2d_proj[mask] = proj.reshape(-1, 2)
+            
+        return (pts2d_proj - points_2d).flatten()
+        
+    print("Running Bundle Adjustment...")
+    res = least_squares(fun, x0, jac_sparsity=A, verbose=2, x_scale='jac', ftol=1e-4, method='trf',
+                        args=(n_cameras, n_points, camera_indices, point_indices, points_2d, K))
+                        
+    opt_camera_params = res.x[:n_cameras * 6].reshape((n_cameras, 6))
+    opt_points_3d = res.x[n_cameras * 6:].reshape((n_points, 3))
+    
+    for i, fidx in cidx_to_fidx.items():
+        rvec = opt_camera_params[i, :3]
+        t = opt_camera_params[i, 3:6]
+        R, _ = cv2.Rodrigues(rvec)
+        camera_poses[fidx] = (R, t)
+        
+    for j, mp in enumerate(plot_points):
+        mp.position = opt_points_3d[j]
+
+    return camera_poses, plot_points

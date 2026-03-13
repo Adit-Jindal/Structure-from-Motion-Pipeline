@@ -12,6 +12,9 @@ def draw_matches(img1, kp1, img2, kp2, matches, save_path=None):
     plt.title("Top 50 Matches")
     if save_path:
         plt.savefig(save_path)
+        plt.close()
+    else:
+        plt.show()
 
 def draw_epilines(img1, img2, pts1, pts2, E, K, save_path=None):
     lines = cv2.computeCorrespondEpilines(
@@ -33,6 +36,9 @@ def draw_epilines(img1, img2, pts1, pts2, E, K, save_path=None):
     plt.title("Epipolar Lines")
     if save_path:
         plt.savefig(save_path)
+        plt.close()
+    else:
+        plt.show()
 
 def draw_keypoints(img, keypoints, save_path=None):
     img_copy = cv2.drawKeypoints(img, keypoints, None, color=(0, 0, 255))
@@ -40,6 +46,9 @@ def draw_keypoints(img, keypoints, save_path=None):
     plt.title(f"Detected {len(keypoints)} Keypoints")
     if save_path:
         plt.savefig(save_path)
+        plt.close()
+    else:
+        plt.show()
 
 def plot_point_cloud(point_clouds, save_path=None):
     fig = plt.figure()
@@ -64,6 +73,9 @@ def plot_point_cloud(point_clouds, save_path=None):
         ax.scatter(xs,ys,zs,s=3, c=colors[i % len(colors)])
     if save_path:
         plt.savefig(save_path)
+        plt.close()
+    else:
+        plt.show()
 
 def plot_traj(map_points, camera_poses, save_path=None):
     pts3d = np.array([mp.position for mp in map_points])
@@ -111,6 +123,7 @@ def plot_traj(map_points, camera_poses, save_path=None):
     plt.tight_layout()
     if save_path:
         plt.savefig(save_path, dpi=150)
+    plt.show()
     plt.close()
 
 def set_equal_axes(ax, pts):

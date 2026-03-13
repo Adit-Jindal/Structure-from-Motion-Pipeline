@@ -2,15 +2,15 @@ TASK 6: CAMERA LOCALIZATION REPORT
 ========================================
 
 --- CUSTOM MAP (Split B Localization) ---
-Total Frames: 59 | Successfully Localized: 55
-Failure Rate: 6.78%
-Mean Reproj Error: 3.4239 px (std: 0.7525)
-Mean Inliers: 154.8 | Ratio: 22.30%
-Correlation (Inlier Ratio vs Reproj Error): -0.4547
+Total Frames: 59 | Successfully Localized: 36
+Failure Rate: 38.98%
+Mean Reproj Error: 5.6573 px (std: 9.9632)
+Mean Inliers: 21.5 | Ratio: 2.98%
+Correlation (Inlier Ratio vs Reproj Error): -0.0543
 
 --- COLMAP MAP (Split B Localization) ---
 Total Frames: 59 | Successfully Localized: 59
 Failure Rate: 0.00%
-Mean Reproj Error: 2.5840 px (std: 0.8548)
-Mean Inliers: 60.5 | Ratio: 55.07%
-Correlation (Inlier Ratio vs Reproj Error): 0.0317
+Mean Reproj Error: 2.6289 px (std: 0.8138)
+Mean Inliers: 62.3 | Ratio: 56.09%
+Correlation (Inlier Ratio vs Reproj Error): -0.0755

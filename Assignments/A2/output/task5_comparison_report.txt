@@ -3,13 +3,13 @@ TASK 5: COMPARISON (CUSTOM vs COLMAP)
 (a) Pose Comparison
     Custom Pipeline Recovered Poses: 108
     COLMAP Recovered Poses:          108
-    Chamfer Distance (Poses):        4.878670
+    Chamfer Distance (Poses):        0.090643
 
 (b) Reprojection Error
-    Custom Mean Reproj Error: 56.5966 pixels
-    COLMAP Mean Reproj Error: 0.5981 pixels
+    Custom Mean Reproj Error: 5831.3751 pixels
+    COLMAP Mean Reproj Error: 0.5950 pixels
 
 (c) Reconstruction Quality
-    Custom Sparse Map Density: 113011 points
-    COLMAP Sparse Map Density: 44300 points
-    Chamfer Distance (Points): 1.273310
+    Custom Sparse Map Density: 120674 points
+    COLMAP Sparse Map Density: 43030 points
+    Chamfer Distance (Points): 0.064161

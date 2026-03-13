@@ -28,9 +28,9 @@ def main():
 
 
     # Getting frames from video
-    # frames = load_frames_from_video(DATASET_PATH, FRAME_SKIP, MAX_FRAMES, IMG_DIR)
-    image_files = sorted([os.path.join(IMG_DIR, f) for f in os.listdir(IMG_DIR) if f.endswith(('.png', '.jpg', '.jpeg'))])
-    frames = [cv2.imread(f) for f in image_files]
+    frames = load_frames_from_video(DATASET_PATH, FRAME_SKIP, MAX_FRAMES, IMG_DIR)
+    # image_files = sorted([os.path.join(IMG_DIR, f) for f in os.listdir(IMG_DIR) if f.endswith(('.png', '.jpg', '.jpeg'))])
+    # frames = [cv2.imread(f) for f in image_files]
 
 
 
@@ -245,18 +245,59 @@ def main():
         custom_camera_centers = np.array([-(R.T @ t).flatten() for R, t in sfm_map.camera_poses.values()])
         custom_reproj_error = stats['reproj_err'][-1] if stats['reproj_err'] else float('nan')
 
+
+        ########### Task 4
+        if args.task4:
+            print("\n" + "="*50)
+            print("TASK 4: BUNDLE ADJUSTMENT")
+            print("="*50)
+            print(f"Reprojection Error before BA: {custom_reproj_error:.4f} pixels")
+            
+            sfm_map.camera_poses, sfm_map.plot_points = bundle_adjustment(
+                sfm_map.camera_poses, sfm_map.plot_points, K
+            )
+            
+            # Remove outlier camera poses based on IQR to clean up trajectory plot
+            centers_dict = {fidx: -(R.T @ t).flatten() for fidx, (R, t) in sfm_map.camera_poses.items()}
+            if len(centers_dict) > 4:
+                centers_arr = np.array(list(centers_dict.values()))
+                q1 = np.percentile(centers_arr, 25, axis=0)
+                q3 = np.percentile(centers_arr, 75, axis=0)
+                iqr = q3 - q1
+                lo = q1 - 1.5 * iqr
+                hi = q3 + 1.5 * iqr
+                
+                filtered_camera_poses = {}
+                for fidx, center in centers_dict.items():
+                    if np.all((center >= lo) & (center <= hi)):
+                        filtered_camera_poses[fidx] = sfm_map.camera_poses[fidx]
+                
+                print(f"Removed {len(sfm_map.camera_poses) - len(filtered_camera_poses)} outlier camera poses.")
+                sfm_map.camera_poses = filtered_camera_poses
+            
+            custom_points = np.array([p.position for p in sfm_map.plot_points])
+            custom_camera_centers = np.array([-(R.T @ t).flatten() for R, t in sfm_map.camera_poses.values()])
+            custom_reproj_error = compute_mean_reproj_error(sfm_map.plot_points, sfm_map.camera_poses, K)
+            
+            print(f"Reprojection Error after BA: {custom_reproj_error:.4f} pixels")
+            
+            with open(os.path.join(OUTPUT_DIR, "task4_report.txt"), "w") as f:
+                f.write(f"Task 4 Reprojection Error before BA: {stats['reproj_err'][-1] if stats['reproj_err'] else float('nan'):.4f}\n")
+                f.write(f"Task 4 Reprojection Error after BA: {custom_reproj_error:.4f}\n")
+
         # Save map for task 6
         np.savez(os.path.join(OUTPUT_DIR, "custom_map.npz"), 
                  points=custom_points,
                  descriptors=np.array([pt.descriptors[-1] for pt in sfm_map.plot_points]) if len(sfm_map.plot_points) > 0 else np.array([]),
                  camera_centers=custom_camera_centers)
 
-        if args.task3:
-            plot_traj(sfm_map.plot_points, sfm_map.camera_poses, save_path=os.path.join(OUTPUT_DIR, "task3_trajectory.png"))
-            np.savetxt(os.path.join(OUTPUT_DIR, "task3_custom_points.txt"), custom_points)
-            np.savetxt(os.path.join(OUTPUT_DIR, "task3_custom_camera_centers.txt"), custom_camera_centers)
-            with open(os.path.join(OUTPUT_DIR, "task3_report.txt"), "w") as f:
-                f.write(f"Task 3 Reprojection Error: {custom_reproj_error:.4f}\n")
+        if args.task3 or args.task4:
+            prefix = "task4" if args.task4 else "task3"
+            plot_traj(sfm_map.plot_points, sfm_map.camera_poses, save_path=os.path.join(OUTPUT_DIR, f"{prefix}_trajectory.png"))
+            np.savetxt(os.path.join(OUTPUT_DIR, f"{prefix}_custom_points.txt"), custom_points)
+            np.savetxt(os.path.join(OUTPUT_DIR, f"{prefix}_custom_camera_centers.txt"), custom_camera_centers)
+            with open(os.path.join(OUTPUT_DIR, f"{prefix}_report.txt"), "w") as f:
+                f.write(f"{prefix.capitalize()} Final Reprojection Error: {custom_reproj_error:.4f}\n")
                 f.write(f"Total Map Points: {len(custom_points)}\n")
                 f.write(f"Total Camera Poses: {len(custom_camera_centers)}\n")
 
@@ -368,8 +409,7 @@ def main():
         traj_custom.points = o3d.utility.Vector3dVector(custom_camera_centers)
         traj_custom.paint_uniform_color([0, 0, 1]) # Blue for Custom
         
-        print("Visualizing COLMAP (Red traj, Jet pts) and Custom (Blue traj, Green pts)...")
-        o3d.visualization.draw_geometries([pcd, traj, pcd_custom, traj_custom])
+        print("Saving COLMAP and Custom point clouds and trajectories to .ply files...")
         
         o3d.io.write_point_cloud(os.path.join(OUTPUT_DIR, "task5_colmap_points.ply"), pcd)
         o3d.io.write_point_cloud(os.path.join(OUTPUT_DIR, "task5_colmap_traj.ply"), traj)
@@ -607,10 +647,11 @@ def main():
                     vis_elements.append(traj_m_b)
                 
                 if vis_elements:
-                    print("\nVisualizing Split A & B Trajectories:")
-                    print("- Blue: Custom Split A | Cyan: Custom Split B")
-                    print("- Red: COLMAP Split A  | Magenta: COLMAP Split B")
-                    o3d.visualization.draw_geometries(vis_elements)
+                    print("\nSaving Split A & B Trajectories to task6_trajectories.ply...")
+                    combined_pcd = o3d.geometry.PointCloud()
+                    for element in vis_elements:
+                        combined_pcd += element
+                    o3d.io.write_point_cloud(os.path.join(OUTPUT_DIR, "task6_trajectories.ply"), combined_pcd)
             except ImportError:
                 print("Open3D not installed. Skipping Task 6 Trajectory Visualization.")
 
