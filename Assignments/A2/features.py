@@ -77,3 +77,33 @@ def match_descriptors(des1, des2, feature_type="SIFT", ratio=0.75):
             good_matches.append(m)
 
     return good_matches
+
+
+
+
+
+
+
+def extract_features(frames, feature_type="SIFT", nfeatures=8000):
+    features = []
+    if feature_type == "SIFT":
+        detector = cv2.SIFT_create(nfeatures=nfeatures, contrastThreshold=0.01)
+    elif feature_type == "ORB":
+        detector = cv2.ORB_create(nfeatures=nfeatures)
+    else:
+        raise ValueError("Unsupported feature type")
+
+    for frame in frames:
+        kp, des = detector.detectAndCompute(frame, None)
+        features.append((kp, des))
+    return features
+
+def match_features(des1, des2, ratio_thresh=0.75):
+    # try for window matching as well
+    bfmatcher = cv2.BFMatcher()
+    matches = bfmatcher.knnMatch(des1, des2, k=2)
+    good_matches = []
+    for m, n in matches:
+        if m.distance < ratio_thresh * n.distance:
+            good_matches.append(m)
+    return good_matches

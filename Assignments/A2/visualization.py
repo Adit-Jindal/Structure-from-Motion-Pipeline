@@ -38,12 +38,25 @@ def draw_keypoints(img, keypoints):
     plt.title(f"Detected {len(keypoints)} Keypoints")
     plt.show()
 
-def plot_point_cloud(points):
+def plot_point_cloud(point_clouds):
     fig = plt.figure()
     ax = fig.add_subplot(111, projection='3d')
 
-    xs = points[:,0]
-    ys = points[:,1]
-    zs = points[:,2]
-    ax.scatter(xs,ys,zs,s=3)
+    clouds = point_clouds
+    if isinstance(point_clouds, np.ndarray) and point_clouds.ndim == 2:
+        clouds = [point_clouds]
+    elif isinstance(point_clouds, list) and len(point_clouds) > 0:
+        if np.array(point_clouds[0]).ndim == 1:
+            clouds = [np.array(point_clouds)]
+
+    colors = ['r', 'g', 'b', 'c', 'm', 'y', 'k']
+
+    for i, points in enumerate(clouds):
+        points = np.array(points)
+        if points.size == 0:
+            continue
+        xs = points[:,0]
+        ys = points[:,1]
+        zs = points[:,2]
+        ax.scatter(xs,ys,zs,s=3, c=colors[i % len(colors)])
     plt.show()

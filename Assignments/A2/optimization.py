@@ -1,29 +1,11 @@
 import numpy as np
-from scipy.optimize import least_squares
 
 def project_point(P, X):
-    x = P @ X
+    X_h = np.append(X, 1) if X.shape[0] == 3 else X
+    x = P @ X_h
     x = x / x[2]
     return x[:2]
 
-def reprojection_error(X, P_list, pts):
-    X_h = np.append(X,1)
-    residuals = []
-
-    for P,p in zip(P_list, pts):
-        proj = project_point(P, X_h)
-        residuals.extend(proj - p)
-    return residuals
-
-def refine_point(X_init, P_list, pts):
-    res = least_squares(
-        reprojection_error,
-        X_init[:3],
-        args=(P_list, pts),
-        max_nfev=10
-    )
-    X = np.append(res.x,1)
-    return X
 
 def mean_reprojection_error(points,P_list,pts_list):
     total = 0
@@ -36,6 +18,59 @@ def mean_reprojection_error(points,P_list,pts_list):
             count += 1
 
     return total/count
+
+
+
+
+
+def refine_point(X_init, P_list, pts, n_iter=10):
+    """
+    Refine a 3D point using Gauss-Newton optimization to minimize reprojection error.
+    This function is called for each point.
+    """
+    X = X_init[:3].copy().astype(np.float64)  # Use non-homogeneous coordinates for optimization
+
+    for _ in range(n_iter):
+        # 1. Compute residuals and Jacobian
+        residuals = []
+        J_list = []
+        X_h = np.append(X, 1)
+
+        valid_projections = False
+        for P, p_obs in zip(P_list, pts):
+            # Project point
+            x_proj = P @ X_h
+            u, v, w = x_proj
+
+            # Skip points behind the camera
+            if w <= 1e-9:
+                continue
+
+            valid_projections = True
+            p_proj = x_proj[:2] / w
+
+            # Residual for this view
+            residuals.extend(p_proj - p_obs)
+
+            # Jacobian of projection function w.r.t. X = (x, y, z)
+            du_dX, dv_dX, dw_dX = P[0, :3], P[1, :3], P[2, :3]
+            J_proj_row1 = (w * du_dX - u * dw_dX) / (w**2)
+            J_proj_row2 = (w * dv_dX - v * dw_dX) / (w**2)
+            J_list.append(np.vstack([J_proj_row1, J_proj_row2]))
+
+        if not valid_projections or not J_list:
+            return X
+
+        J = np.vstack(J_list)
+        # 2. Solve for update step delta using least squares
+        delta = np.linalg.lstsq(J, -np.array(residuals), rcond=None)[0]
+
+        # 3. Update parameters
+        X += delta
+        if np.linalg.norm(delta) < 1e-6:
+            break
+
+    return X
 
 
 def colmap_mean_reprojection_error(reconstruction):

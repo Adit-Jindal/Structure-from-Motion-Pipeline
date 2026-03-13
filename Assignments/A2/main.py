@@ -21,9 +21,9 @@ def main():
     args = parser.parse_args()
 
 
-    frames = load_frames_from_video(DATASET_PATH, FRAME_SKIP, MAX_FRAMES, IMG_DIR)
-    # image_files = sorted([os.path.join(IMG_DIR, f) for f in os.listdir(IMG_DIR) if f.endswith(('.png', '.jpg', '.jpeg'))])
-    # frames = [cv2.imread(f) for f in image_files]
+    # frames = load_frames_from_video(DATASET_PATH, FRAME_SKIP, MAX_FRAMES, IMG_DIR)
+    image_files = sorted([os.path.join(IMG_DIR, f) for f in os.listdir(IMG_DIR) if f.endswith(('.png', '.jpg', '.jpeg'))])
+    frames = [cv2.imread(f) for f in image_files]
 
     if (args.task5):
         workspace_dir = WORKSPACE_DIR

@@ -1,9 +1,10 @@
 DATASET_PATH = "COL7680-A2-Dataset-3/Dataset/Split_A/split_a_barn.mp4"
 MAX_FRAMES = None
-FRAME_SKIP = 30
+FRAME_SKIP = 50
 IMG_DIR = "images"
 WORKSPACE_DIR = "colmap"
 MAX_DESCRIPTORS = 5
+OUTPUT_DIR = "output"
 
 FEATURE_TYPE = "SIFT"
 

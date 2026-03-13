@@ -1,52 +1,57 @@
 import numpy as np
 import cv2
 
-def projection_matrix(K, R, t):
-    Rt = np.hstack((R, t.reshape(3,1)))
-    return K @ Rt
-
-def triangulate_point(P1, P2, x1, x2):
-    A = np.zeros((4,4))
-    A[0] = x1[0]*P1[2] - P1[0]
-    A[1] = x1[1]*P1[2] - P1[1]
-    A[2] = x2[0]*P2[2] - P2[0]
-    A[3] = x2[1]*P2[2] - P2[1]
-
-    _,_,Vt = np.linalg.svd(A)
-    X = Vt[-1]
-    if abs(X[3]) > 1e-7:
-        X = X / X[3]
-    return X
-
-def triangulate_points(P1, P2, pts1, pts2):
-    # pts1 and pts2 are (N, 2)
-    pts1 = pts1.astype(float).T
-    pts2 = pts2.astype(float).T
+def triangulate_points(pts1, pts2, K, R, t):
+    '''
+    gives back 3D coordinates, homgenized
+    '''
+    P1 = K @ np.hstack((np.eye(3), np.zeros((3,1))))
+    P2 = K @ np.hstack((R, t.reshape(3,1)))
     
-    points4D = cv2.triangulatePoints(P1, P2, pts1, pts2)
-    points4D /= points4D[3]
-    return points4D.T
+    pts4D = cv2.triangulatePoints(P1, P2, pts1.T, pts2.T)
+    pts4D /= pts4D[3]  # Convert to Euclidean
+    return pts4D[:3].T
 
+
+
+
+
+def compute_pose(kp1, kp2, matches, K):
+    pts1 = np.float32([kp1[m.queryIdx].pt for m in matches])
+    pts2 = np.float32([kp2[m.trainIdx].pt for m in matches])
     
+    E, mask = cv2.findEssentialMat(pts1, pts2, K, method=cv2.RANSAC, prob=0.999, threshold=1.0)
+    _, R, t, _ = cv2.recoverPose(E, pts1, pts2, K)
+
+    return R, t, pts1, pts2
+
+
+
+
+
 
 class MapPoint:
-    def __init__(self, position, descriptor):
+    def __init__(self, position):
         self.position = position
-        self.descriptors = [descriptor]
-        self.rep_descriptor = descriptor
-        self.observations = 1
+        self.descriptors = []
 
 class Map:
     def __init__(self):
-        self.points = []
+        self.points_to_desc_list = {} 
         self.camera_poses = {}
+        self.descriptors_order = []
+        self.points_order = []
 
-    def add_point(self, position, descriptor):
-        p = MapPoint(position, descriptor)
-        self.points.append(p)
 
-    def add_camera(self, frame_id, R, t):
-        self.camera_poses[frame_id] = (R, t)
 
-    def get_descriptors(self):
-        return np.array([p.descriptors[0] for p in self.points])
+
+
+
+def count_positive_depth(points3D, R, t): # chierality test
+    count = 0
+    for X in points3D:
+        X_cam1 = X[:3]
+        X_cam2 = R @ X_cam1 + t
+        if X_cam1[2] > 0 and X_cam2[2] > 0:
+            count += 1
+    return count
