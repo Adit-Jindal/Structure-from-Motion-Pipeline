@@ -37,6 +37,25 @@ flowchart TD
     Q --> R["Descriptor aggregation"]
     R --> S["FLANN KD-tree"]
 
+style A fill:#d4edda,stroke:#28a745,color:#155724
+style B fill:#d4edda,stroke:#28a745,color:#155724
+style C fill:#d4edda,stroke:#28a745,color:#155724
+style D fill:#d4edda,stroke:#28a745,color:#155724
+style E fill:#d4edda,stroke:#28a745,color:#155724
+style F fill:#d4edda,stroke:#28a745,color:#155724
+style G fill:#d4edda,stroke:#28a745,color:#155724
+style H fill:#d4edda,stroke:#28a745,color:#155724
+style I fill:#d4edda,stroke:#28a745,color:#155724
+style J fill:#d4edda,stroke:#28a745,color:#155724
+style K fill:#d4edda,stroke:#28a745,color:#155724
+style L fill:#d4edda,stroke:#28a745,color:#155724
+style M fill:#d4edda,stroke:#28a745,color:#155724
+style N fill:#d4edda,stroke:#28a745,color:#155724
+style O fill:#d4edda,stroke:#28a745,color:#155724
+style P fill:#d4edda,stroke:#28a745,color:#155724
+style R fill:#d4edda,stroke:#28a745,color:#155724
+style S fill:#d4edda,stroke:#28a745,color:#155724
+
 ```
 
 
