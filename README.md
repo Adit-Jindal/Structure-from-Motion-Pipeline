@@ -1,0 +1,65 @@
+# Structure from Motion: 3D Reconstruction Pipeline
+
+A computer vision project exploring **Structure-from-Motion (SfM)** through a custom incremental reconstruction pipeline and a separate COLMAP-based workflow.
+
+The project reconstructs sparse 3D scene geometry from image sequences by estimating camera motion, establishing feature correspondences across views, and triangulating 3D points.
+
+## Overview
+
+The project implements two approaches to sparse 3D reconstruction:
+
+- **Custom SfM pipeline:** Builds a 3D map incrementally, starting from two-view geometry and registering subsequent camera views.
+- **COLMAP-based pipeline:** Uses COLMAP for feature extraction, matching, and incremental reconstruction, then builds a descriptor-based lookup structure associating 3D map points with their image features.
+
+## Custom Incremental SfM
+
+The custom pipeline combines two-view geometry with incremental map construction.
+
+1. **Feature Detection and Matching**
+   - Extract image features using SIFT or ORB.
+   - Match descriptors across consecutive views.
+   - Estimate the Essential Matrix using RANSAC to reject outlier correspondences.
+   - Examine feature matches and epipolar geometry.
+
+2. **Two-View Reconstruction**
+   - Decompose the Essential Matrix into candidate camera poses.
+   - Select the valid pose using the cheirality constraint.
+   - Triangulate matched features to obtain initial 3D points.
+   - Refine triangulated points by minimizing reprojection error.
+
+3. **Incremental Mapping**
+   - Initialize the map using the first two views.
+   - Associate features in subsequent frames with existing 3D map points.
+   - Estimate new camera poses using PnP with RANSAC.
+   - Triangulate additional points from consecutive views and grow the sparse reconstruction.
+
+## COLMAP-Based Reconstruction
+
+A separate workflow uses **COLMAP** through its Python bindings (`pycolmap`) to perform feature extraction, exhaustive matching, and incremental mapping.
+
+The resulting reconstruction is further processed to build a 2D–3D lookup structure:
+
+- Associate image observations and their descriptors with reconstructed 3D points through feature tracks.
+- Aggregate descriptors belonging to each 3D point into a representative descriptor.
+- Build a FLANN KD-tree over the representative descriptors for efficient nearest-neighbour lookup.
+
+This provides a descriptor-based connection between image features and the reconstructed 3D map.
+
+## Technical Components
+
+- **Feature extraction and matching:** SIFT, ORB
+- **Geometric estimation:** Essential Matrix, RANSAC, SVD decomposition, cheirality
+- **3D reconstruction:** Triangulation, incremental mapping, PnP
+- **Optimization:** Reprojection-error minimization and bundle-adjustment utilities
+- **Mapping and retrieval:** Feature tracks, descriptor aggregation, FLANN KD-tree
+- **Visualization:** Sparse point clouds and camera trajectories
+
+## Technologies
+
+Python · OpenCV · NumPy · SciPy · COLMAP / pycolmap · Open3D
+
+## Repository Structure
+
+The implementation is organized into separate modules for feature processing, geometric estimation, optimization, map construction, visualization, and COLMAP integration.
+
+See the source directory for the individual implementations and configuration settings.
