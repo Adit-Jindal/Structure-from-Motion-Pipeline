@@ -53,6 +53,7 @@ style M fill:#d4edda,stroke:#28a745,color:#155724
 style N fill:#d4edda,stroke:#28a745,color:#155724
 style O fill:#d4edda,stroke:#28a745,color:#155724
 style P fill:#d4edda,stroke:#28a745,color:#155724
+style Q fill:#d4edda,stroke:#28a745,color:#155724
 style R fill:#d4edda,stroke:#28a745,color:#155724
 style S fill:#d4edda,stroke:#28a745,color:#155724
 
