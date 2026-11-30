@@ -11,6 +11,35 @@ The project implements two approaches to sparse 3D reconstruction:
 - **Custom SfM pipeline:** Builds a 3D map incrementally, starting from two-view geometry and registering subsequent camera views.
 - **COLMAP-based pipeline:** Uses COLMAP for feature extraction, matching, and incremental reconstruction, then builds a descriptor-based lookup structure associating 3D map points with their image features.
 
+```mermaid
+
+flowchart TD
+    A["Input image sequence"] --> B["Feature extraction<br/>SIFT / ORB"]
+    B --> C["Feature matching"]
+    C --> D["Essential Matrix estimation<br/>RANSAC"]
+    D --> E["Camera pose recovery<br/>SVD + cheirality"]
+    E --> F["Initial 3D points<br/>Triangulation"]
+    F --> G["Initial sparse map"]
+
+    G --> H["Process subsequent frames"]
+    H --> I["2D–3D correspondences"]
+    I --> J["Camera registration<br/>PnP + RANSAC"]
+    J --> K["Triangulate new points"]
+    K --> L["Updated sparse map"]
+    L --> H
+
+    L --> M["Point cloud and camera trajectory"]
+
+    A -.-> N["COLMAP workflow"]
+    N --> O["Feature extraction and matching"]
+    O --> P["Incremental reconstruction"]
+    P --> Q["3D points and feature tracks"]
+    Q --> R["Descriptor aggregation"]
+    R --> S["FLANN KD-tree"]
+
+```
+
+
 ## Custom Incremental SfM
 
 The custom pipeline combines two-view geometry with incremental map construction.
